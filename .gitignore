@@ -1,0 +1,14 @@
+# Dependencies
+node_modules
+dist
+dist-ssr
+
+# Environment variables (NUNCA subir claves a Git)
+.env
+.env.local
+.env.*.local
+
+# Logs & caches
+*.log
+*.tsbuildinfo
+.DS_Store
