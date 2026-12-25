@@ -6,16 +6,19 @@ import {
   LogOut,
   Menu,
   Minus,
+  Moon,
   Pencil,
   Plus,
   RefreshCw,
   Shield,
+  Sun,
   UserCheck,
   Users,
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import type { AppRoute, MovementType } from '../../types/cash';
 import { formatExchangeRate } from '../../utils/format';
 
@@ -78,6 +81,7 @@ export function Header({
   isSyncing,
 }: HeaderProps) {
   const { user, role, isTecnico } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const [editingRate, setEditingRate] = useState(false);
   const [rateDraft, setRateDraft] = useState(String(exchangeRate));
   const [savingRate, setSavingRate] = useState(false);
@@ -159,6 +163,17 @@ export function Header({
       </div>
 
       <div className="flex items-center gap-2.5 shrink-0">
+        {/* Theme toggle (Light / Dark) */}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-slate-600 transition-colors hover:border-[#99E0D7] hover:bg-[#E6F7F5] hover:text-[#008575]"
+          title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+          aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+        >
+          {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+        </button>
+
         {/* Editable reference exchange rate pill (hidden for TECNICO) */}
         {isTecnico ? null : editingRate && canEditExchangeRate ? (
           <div className="flex items-center gap-1.5 rounded-xl border border-[#00B19D] bg-[#E6F7F5]/60 px-2.5 py-1.5">

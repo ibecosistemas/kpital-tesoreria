@@ -192,7 +192,7 @@ function CashFlowSvgChart({ report }: { report: CashFlowReport }) {
                   width={slotWidth - 8}
                   height={innerHeight}
                   rx={8}
-                  fill={isHovered ? '#F1F5F9' : 'transparent'}
+                  fill={isHovered ? 'rgba(148, 163, 184, 0.14)' : 'transparent'}
                 />
 
                 {/* Entradas bar */}

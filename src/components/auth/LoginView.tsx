@@ -6,14 +6,18 @@ import {
   Loader2,
   Lock,
   Mail,
+  Moon,
   ShieldCheck,
+  Sun,
   Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 
 export function LoginView() {
   const { signIn, isConfigured, authError } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -73,7 +77,17 @@ VITE_SUPABASE_ANON_KEY=tu-clave-anon-publica`}
   const displayError = error || authError;
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8FAFC] px-4 py-12">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#F8FAFC] px-4 py-12">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        className="absolute right-5 top-5 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-slate-600 transition-colors hover:border-[#99E0D7] hover:text-[#008575]"
+        title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+        aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+      >
+        {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+      </button>
+
       <div className="w-full max-w-[420px]">
         {/* Brand */}
         <div className="mb-8 flex flex-col items-center text-center">
