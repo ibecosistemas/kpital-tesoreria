@@ -105,9 +105,9 @@ function CashFlowSvgChart({ report }: { report: CashFlowReport }) {
 
   return (
     <div className="relative">
-      {/* Legend */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-4">
+      {/* Legend + fixed-height hover summary (zero layout shift) */}
+      <div className="mb-3 flex min-h-[40px] flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex shrink-0 items-center gap-4">
           <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
             <span className="h-2.5 w-2.5 rounded-sm bg-[#059669]" />
             Entradas (USD eq.)
@@ -118,20 +118,26 @@ function CashFlowSvgChart({ report }: { report: CashFlowReport }) {
           </span>
         </div>
 
-        {hoveredDay && (
-          <div className="inline-flex flex-wrap items-center gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-[11px] font-semibold tabular-nums">
-            <span className="text-slate-700">{hoveredDay.label}</span>
-            <span className="text-[#059669]">
-              +{formatCurrency(hoveredDay.inflowsUsd, 'USD')}
+        <div className="flex min-h-[30px] items-center">
+          {hoveredDay ? (
+            <div className="inline-flex items-center gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-[11px] font-semibold tabular-nums whitespace-nowrap">
+              <span className="text-slate-700">{hoveredDay.label}</span>
+              <span className="text-[#059669]">
+                +{formatCurrency(hoveredDay.inflowsUsd, 'USD')}
+              </span>
+              <span className="text-[#E11D48]">
+                -{formatCurrency(hoveredDay.outflowsUsd, 'USD')}
+              </span>
+              <span className="text-slate-600">
+                Neto: {formatCurrency(hoveredDay.netUsd, 'USD', true)}
+              </span>
+            </div>
+          ) : (
+            <span className="px-2 py-1 text-[11px] text-slate-400 select-none whitespace-nowrap">
+              Pasa el cursor sobre un día para ver el detalle
             </span>
-            <span className="text-[#E11D48]">
-              -{formatCurrency(hoveredDay.outflowsUsd, 'USD')}
-            </span>
-            <span className="text-slate-600">
-              Neto: {formatCurrency(hoveredDay.netUsd, 'USD', true)}
-            </span>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <div className="overflow-x-auto pb-1">
@@ -146,7 +152,7 @@ function CashFlowSvgChart({ report }: { report: CashFlowReport }) {
             const val = round2(niceMax * t);
             const y = topPad + innerHeight * (1 - t);
             return (
-              <g key={t}>
+              <g key={t} className="pointer-events-none">
                 <line
                   x1={leftPad}
                   x2={svgWidth - rightPad}
@@ -185,14 +191,17 @@ function CashFlowSvgChart({ report }: { report: CashFlowReport }) {
                 onMouseLeave={() => setHoveredIdx(null)}
                 className="cursor-pointer"
               >
-                {/* Hover highlight column */}
+                {/* Hover highlight background (decorative, smooth transition) */}
                 <rect
                   x={leftPad + idx * slotWidth + 4}
                   y={topPad}
                   width={slotWidth - 8}
                   height={innerHeight}
                   rx={8}
-                  fill={isHovered ? 'rgba(148, 163, 184, 0.14)' : 'transparent'}
+                  fill="rgba(148, 163, 184, 0.16)"
+                  className={`pointer-events-none transition-opacity duration-150 ${
+                    isHovered ? 'opacity-100' : 'opacity-0'
+                  }`}
                 />
 
                 {/* Entradas bar */}
@@ -203,6 +212,7 @@ function CashFlowSvgChart({ report }: { report: CashFlowReport }) {
                   height={Math.max(inHeight, day.inflowsUsd > 0 ? 3 : 0)}
                   rx={4}
                   fill={isHovered ? '#047857' : '#059669'}
+                  className="pointer-events-none transition-colors duration-150"
                 />
 
                 {/* Salidas bar */}
@@ -213,19 +223,30 @@ function CashFlowSvgChart({ report }: { report: CashFlowReport }) {
                   height={Math.max(outHeight, day.outflowsUsd > 0 ? 3 : 0)}
                   rx={4}
                   fill={isHovered ? '#BE123C' : '#E11D48'}
+                  className="pointer-events-none transition-colors duration-150"
                 />
 
-                {/* X label */}
+                {/* X label (fixed fontWeight prevents horizontal/vertical jitter) */}
                 <text
                   x={centerX}
                   y={chartHeight - 12}
                   textAnchor="middle"
-                  fill={isHovered ? '#0F172A' : '#64748B'}
+                  fill={isHovered ? '#00B19D' : '#64748B'}
                   fontSize="11"
-                  fontWeight={isHovered ? '700' : '500'}
+                  fontWeight="500"
+                  className="pointer-events-none transition-colors duration-150"
                 >
                   {day.label}
                 </text>
+
+                {/* Stable full-column hit target */}
+                <rect
+                  x={leftPad + idx * slotWidth}
+                  y={topPad}
+                  width={slotWidth}
+                  height={innerHeight + bottomPad}
+                  fill="transparent"
+                />
               </g>
             );
           })}
