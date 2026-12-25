@@ -4,7 +4,7 @@ export type PaymentMethod = 'EFECTIVO_USD' | 'EFECTIVO_VES' | 'DIGITAL';
 
 export type MovementStatus = 'ACTIVO' | 'ANULADO';
 
-export type MovementOrigin = 'MANUAL' | 'AJUSTE_ARQUEO';
+export type MovementOrigin = 'MANUAL' | 'AJUSTE_ARQUEO' | 'TRASLADO';
 
 export type CurrencyCode = 'USD' | 'VES';
 
@@ -61,6 +61,10 @@ export interface CashMovement {
   origin?: MovementOrigin;
   /** Folio del arqueo vinculado cuando origin === 'AJUSTE_ARQUEO' */
   arqueoFolio?: string;
+  /** ID compartido por las 2 patas cuando origin === 'TRASLADO' */
+  transferGroupId?: string;
+  /** Ruta del archivo en el bucket privado `comprobantes` */
+  receiptPath?: string;
   /** Fecha y hora ISO del movimiento */
   createdAt: string;
   /** Usuario responsable del registro (preparado para auth en Fase 3) */
@@ -84,6 +88,29 @@ export interface CreateMovementInput {
   createdBy?: string;
   origin?: MovementOrigin;
   arqueoFolio?: string;
+  /** Ruta del archivo subido al bucket privado `comprobantes` */
+  receiptPath?: string;
+}
+
+export interface CreateTransferInput {
+  fromMethod: PaymentMethod;
+  fromAmount: number;
+  toMethod: PaymentMethod;
+  toAmount: number;
+  exchangeRate: number;
+  note?: string;
+}
+
+export interface TransferResult {
+  transferGroupId: string;
+  reference: string;
+  outflow: CashMovement;
+  inflow: CashMovement;
+}
+
+export interface AlertSettings {
+  whatsappArqueosEnabled: boolean;
+  updatedAt: string;
 }
 
 export interface VoidMovementInput {
@@ -301,7 +328,19 @@ export interface ICashService {
   updateCategory(id: string, patch: Partial<Pick<Category, 'name' | 'isActive' | 'suggestedType'>>): Promise<Category>;
 
   getSettings(): Promise<TreasurySettings>;
-  updateExchangeRate(rateVesPerUsd: number): Promise<TreasurySettings>;
+  updateExchangeRate(rateVesPerUsd: number, source?: string): Promise<TreasurySettings>;
+
+  // Canjes / Traslados internos (Fase 4)
+  createTransfer(input: CreateTransferInput): Promise<TransferResult>;
+
+  // Comprobantes privados en Supabase Storage (Fase 4)
+  uploadReceipt(blob: Blob, contentType: string, extension: string): Promise<string>;
+  getReceiptSignedUrl(path: string): Promise<string>;
+
+  // Alertas WhatsApp solo para arqueos (Fase 4)
+  getAlertSettings(): Promise<AlertSettings>;
+  updateAlertSettings(whatsappArqueosEnabled: boolean): Promise<AlertSettings>;
+  notifyArqueoWhatsApp(record: ArqueoRecord): Promise<void>;
 
   // Arqueo de Caja Ciego (Fase 2)
   getArqueos(): Promise<ArqueoRecord[]>;

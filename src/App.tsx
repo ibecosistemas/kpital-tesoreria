@@ -1,5 +1,5 @@
 import { Loader2, Wallet } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { UsersManagerModal } from './components/admin/UsersManagerModal';
 import { ArqueoReceiptModal } from './components/arqueo/ArqueoReceiptModal';
 import { LoginView } from './components/auth/LoginView';
@@ -8,6 +8,8 @@ import { Sidebar } from './components/layout/Sidebar';
 import { CategoryManagerModal } from './components/movements/CategoryManagerModal';
 import { MovementDetailModal } from './components/movements/MovementDetailModal';
 import { MovementModal } from './components/movements/MovementModal';
+import { ReceiptPreviewModal } from './components/movements/ReceiptPreviewModal';
+import { TransferModal } from './components/movements/TransferModal';
 import { VoidMovementModal } from './components/movements/VoidMovementModal';
 import { ToastStack, type ToastItem, type ToastTone } from './components/ui/Toast';
 import { ArqueoView } from './components/views/ArqueoView';
@@ -15,6 +17,7 @@ import { DashboardView } from './components/views/DashboardView';
 import { MovementsView } from './components/views/MovementsView';
 import { ReportsView } from './components/views/ReportsView';
 import { useAuth } from './context/AuthContext';
+import { supabase } from './lib/supabase';
 import { cashService } from './services/cashService';
 import type {
   AppRoute,
@@ -25,10 +28,12 @@ import type {
   Category,
   CreateArqueoInput,
   CreateMovementInput,
+  CreateTransferInput,
   MovementFilters,
   MovementType,
   TreasurySettings,
 } from './types/cash';
+import { fetchOfficialBcvRate } from './utils/bcvRate';
 import { formatByMethod, formatExchangeRate } from './utils/format';
 
 const DEFAULT_FILTERS: MovementFilters = {
@@ -53,6 +58,7 @@ export function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [arqueos, setArqueos] = useState<ArqueoRecord[]>([]);
   const [settings, setSettings] = useState<TreasurySettings | null>(null);
+  const [whatsappAlertsEnabled, setWhatsappAlertsEnabled] = useState(true);
   const [filters, setFilters] = useState<MovementFilters>(DEFAULT_FILTERS);
   const [reportsInitialTab, setReportsInitialTab] = useState<'flujo' | 'arqueos'>('flujo');
 
@@ -64,11 +70,20 @@ export function App() {
     open: boolean;
     type: MovementType;
   }>({ open: false, type: 'ENTRADA' });
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
   const [usersModalOpen, setUsersModalOpen] = useState(false);
   const [selectedMovement, setSelectedMovement] = useState<CashMovement | null>(null);
   const [movementToVoid, setMovementToVoid] = useState<CashMovement | null>(null);
   const [selectedArqueo, setSelectedArqueo] = useState<ArqueoRecord | null>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<{
+    path: string;
+    folio: string;
+  } | null>(null);
+
+  // Ref para filtros actuales en suscripción Realtime
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -90,7 +105,7 @@ export function App() {
 
   // Load treasury snapshot from Supabase via decoupled async cashService
   const refreshAll = useCallback(
-    async (currentFilters: MovementFilters = filters) => {
+    async (currentFilters: MovementFilters = filtersRef.current) => {
       if (!user) return;
       setIsSyncing(true);
       try {
@@ -101,6 +116,7 @@ export function App() {
           nextCategories,
           nextArqueos,
           nextSettings,
+          nextAlertSettings,
         ] = await Promise.all([
           cashService.getSummary(),
           cashService.getRecentMovements(10),
@@ -108,6 +124,7 @@ export function App() {
           cashService.getCategories(),
           cashService.getArqueos(),
           cashService.getSettings(),
+          cashService.getAlertSettings(),
         ]);
 
         setSummary(nextSummary);
@@ -116,6 +133,7 @@ export function App() {
         setCategories(nextCategories);
         setArqueos(nextArqueos);
         setSettings(nextSettings);
+        setWhatsappAlertsEnabled(nextAlertSettings.whatsappArqueosEnabled);
       } catch (err) {
         pushToast(
           'Error de conexión con Supabase',
@@ -127,7 +145,7 @@ export function App() {
         setIsSyncing(false);
       }
     },
-    [filters, pushToast, user]
+    [pushToast, user]
   );
 
   // Cargar datos al iniciar sesión o cambiar de usuario; limpiar al cerrar sesión
@@ -147,8 +165,40 @@ export function App() {
 
     setLoading(true);
     void refreshAll(DEFAULT_FILTERS);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [user?.id, refreshAll]);
+
+  // Suscripción Supabase Realtime (movimientos y arqueos)
+  useEffect(() => {
+    const client = supabase;
+    if (!user || !client) return;
+
+    let debounceTimer: number | undefined;
+    const scheduleRefresh = () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        void refreshAll(filtersRef.current);
+      }, 350);
+    };
+
+    const channel = client
+      .channel(`kpital-realtime-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'movimientos' },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'arqueos' },
+        scheduleRefresh
+      )
+      .subscribe();
+
+    return () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      void client.removeChannel(channel);
+    };
+  }, [user, refreshAll]);
 
   const handleChangeFilters = async (next: MovementFilters) => {
     setFilters(next);
@@ -187,6 +237,25 @@ export function App() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'No se pudo registrar el movimiento.';
       pushToast('Error al guardar', msg, 'error');
+      throw err;
+    }
+  };
+
+  const handleCreateTransfer = async (input: CreateTransferInput) => {
+    try {
+      const result = await cashService.createTransfer(input);
+      await refreshAll(filters);
+      pushToast(
+        `Canje / Traslado ${result.reference}`,
+        `-${formatByMethod(result.outflow.amount, result.outflow.method)} → +${formatByMethod(
+          result.inflow.amount,
+          result.inflow.method
+        )}`,
+        'success'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No se pudo registrar el traslado.';
+      pushToast('Error en traslado', msg, 'error');
       throw err;
     }
   };
@@ -242,14 +311,14 @@ export function App() {
     }
   };
 
-  const handleUpdateExchangeRate = async (rate: number) => {
+  const handleUpdateExchangeRate = async (rate: number, source: string = 'MANUAL') => {
     if (!permissions.canEditExchangeRate) return;
     try {
-      await cashService.updateExchangeRate(rate);
+      await cashService.updateExchangeRate(rate, source);
       await refreshAll(filters);
       pushToast(
         'Tasa de referencia actualizada',
-        `1 USD = Bs. ${formatExchangeRate(rate)}`,
+        `1 USD = Bs. ${formatExchangeRate(rate)} (${source})`,
         'success'
       );
     } catch (err) {
@@ -261,10 +330,58 @@ export function App() {
     }
   };
 
+  const handleSyncBcvRate = async () => {
+    if (!permissions.canEditExchangeRate) return;
+    try {
+      const bcv = await fetchOfficialBcvRate();
+      await cashService.updateExchangeRate(bcv.rate, bcv.source);
+      await refreshAll(filters);
+      pushToast(
+        'Tasa BCV sincronizada',
+        `1 USD = Bs. ${formatExchangeRate(bcv.rate)} · Guardada en historial`,
+        'success'
+      );
+    } catch (err) {
+      pushToast(
+        'No se pudo consultar tasa BCV',
+        err instanceof Error
+          ? err.message
+          : 'Puedes editarla manualmente haciendo clic en la tasa.',
+        'error'
+      );
+    }
+  };
+
+  const handleToggleWhatsappAlerts = async () => {
+    if (!permissions.canVoidMovements) return;
+    const nextValue = !whatsappAlertsEnabled;
+    try {
+      const updated = await cashService.updateAlertSettings(nextValue);
+      setWhatsappAlertsEnabled(updated.whatsappArqueosEnabled);
+      pushToast(
+        updated.whatsappArqueosEnabled
+          ? 'Alertas WhatsApp activadas'
+          : 'Alertas WhatsApp pausadas',
+        'Aplica únicamente al cierre de Arqueos de Caja.',
+        'info'
+      );
+    } catch (err) {
+      pushToast(
+        'Error al actualizar alertas',
+        err instanceof Error ? err.message : 'Verifica que migraste Fase 4.',
+        'error'
+      );
+    }
+  };
+
   const handleSubmitArqueo = async (input: CreateArqueoInput): Promise<ArqueoRecord> => {
     try {
       const record = await cashService.createArqueo(input);
       await refreshAll(filters);
+
+      // Alerta WhatsApp CallMeBot ÚNICAMENTE para arqueos (no bloqueante)
+      void cashService.notifyArqueoWhatsApp(record);
+
       if (record.adjustmentsCount === 1) {
         pushToast(
           `Arqueo ${record.folio} cerrado con ajuste`,
@@ -346,6 +463,10 @@ export function App() {
     );
   }
 
+  const companyName = settings?.companyName ?? 'IBECO Comercial, C.A.';
+  const currentRate =
+    summary?.exchangeRateVesPerUsd ?? settings?.exchangeRateVesPerUsd ?? 54.8;
+
   return (
     <div className="flex min-h-screen bg-[#F8FAFC] text-slate-900">
       <Sidebar
@@ -355,17 +476,20 @@ export function App() {
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
-        companyName={settings?.companyName ?? 'IBECO Comercial, C.A.'}
+        companyName={companyName}
         cashRegisterName={settings?.cashRegisterName ?? 'Caja Única Principal'}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Header
           activeRoute={activeRoute}
-          exchangeRate={summary?.exchangeRateVesPerUsd ?? settings?.exchangeRateVesPerUsd ?? 54.8}
+          exchangeRate={currentRate}
           canEditExchangeRate={permissions.canEditExchangeRate}
           canManageUsers={permissions.canVoidMovements}
+          whatsappAlertsEnabled={whatsappAlertsEnabled}
+          onToggleWhatsappAlerts={handleToggleWhatsappAlerts}
           onUpdateExchangeRate={handleUpdateExchangeRate}
+          onSyncBcvRate={handleSyncBcvRate}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenUsersModal={() => setUsersModalOpen(true)}
           onQuickCreate={handleQuickCreate}
@@ -391,6 +515,7 @@ export function App() {
                   recentMovements={recentMovements}
                   canViewLiveBalance={permissions.canViewLiveBalance}
                   onQuickCreate={handleQuickCreate}
+                  onOpenTransfer={() => setTransferModalOpen(true)}
                   onViewAllMovements={() => setActiveRoute('movimientos')}
                   onSelectMovement={(m) => setSelectedMovement(m)}
                 />
@@ -400,13 +525,18 @@ export function App() {
                 <MovementsView
                   movements={filteredMovements}
                   categories={categories}
+                  companyName={companyName}
                   exchangeRate={summary.exchangeRateVesPerUsd}
                   filters={filters}
                   canVoidMovements={permissions.canVoidMovements}
                   canEditCategories={permissions.canEditCategories}
                   onChangeFilters={handleChangeFilters}
                   onQuickCreate={handleQuickCreate}
+                  onOpenTransfer={() => setTransferModalOpen(true)}
                   onSelectMovement={(m) => setSelectedMovement(m)}
+                  onPreviewReceipt={(path, folio) =>
+                    setPreviewReceipt({ path, folio })
+                  }
                   onRequestVoid={(m) => setMovementToVoid(m)}
                   onOpenCategoryManager={() => setCategoryManagerOpen(true)}
                 />
@@ -430,6 +560,7 @@ export function App() {
               {activeRoute === 'reportes' && (
                 <ReportsView
                   initialTab={reportsInitialTab}
+                  companyName={companyName}
                   categories={categories}
                   arqueos={arqueos}
                   canViewArqueoHistory={permissions.canViewArqueoHistory}
@@ -447,11 +578,18 @@ export function App() {
         open={movementModal.open}
         initialType={movementModal.type}
         categories={categories}
-        exchangeRate={summary?.exchangeRateVesPerUsd ?? 54.8}
+        exchangeRate={currentRate}
         canEditCategories={permissions.canEditCategories}
         onClose={() => setMovementModal((prev) => ({ ...prev, open: false }))}
         onSubmit={handleCreateMovement}
         onOpenCategoryManager={() => setCategoryManagerOpen(true)}
+      />
+
+      <TransferModal
+        open={transferModalOpen}
+        exchangeRate={currentRate}
+        onClose={() => setTransferModalOpen(false)}
+        onSubmit={handleCreateTransfer}
       />
 
       <CategoryManagerModal
@@ -467,6 +605,13 @@ export function App() {
         canVoidMovements={permissions.canVoidMovements}
         onClose={() => setSelectedMovement(null)}
         onRequestVoid={(m) => setMovementToVoid(m)}
+        onPreviewReceipt={(path, folio) => setPreviewReceipt({ path, folio })}
+      />
+
+      <ReceiptPreviewModal
+        receiptPath={previewReceipt?.path ?? null}
+        folio={previewReceipt?.folio}
+        onClose={() => setPreviewReceipt(null)}
       />
 
       <VoidMovementModal
@@ -477,7 +622,7 @@ export function App() {
 
       <ArqueoReceiptModal
         arqueo={selectedArqueo}
-        companyName={settings?.companyName ?? 'IBECO Comercial, C.A.'}
+        companyName={companyName}
         cashRegisterName={settings?.cashRegisterName ?? 'Caja Única Principal'}
         onClose={() => setSelectedArqueo(null)}
       />

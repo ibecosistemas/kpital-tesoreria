@@ -1,8 +1,12 @@
 import {
+  ArrowLeftRight,
   Ban,
+  Download,
   Eye,
+  FileSpreadsheet,
   Filter,
   Minus,
+  Paperclip,
   Plus,
   RotateCcw,
   Search,
@@ -28,19 +32,23 @@ import {
   getLocalDateInputValue,
   toUsdEquivalent,
 } from '../../utils/format';
+import { exportMovementsToExcel, exportMovementsToPdf } from '../../utils/export';
 import { MethodBadge, OriginBadge, StatusBadge, TypeBadge } from '../ui/Badge';
 import { EmptyState } from '../ui/EmptyState';
 
 interface MovementsViewProps {
   movements: CashMovement[];
   categories: Category[];
+  companyName: string;
   exchangeRate: number;
   filters: MovementFilters;
   canVoidMovements: boolean;
   canEditCategories: boolean;
   onChangeFilters: (next: MovementFilters) => void;
   onQuickCreate: (type: MovementType) => void;
+  onOpenTransfer: () => void;
   onSelectMovement: (movement: CashMovement) => void;
+  onPreviewReceipt: (receiptPath: string, folio: string) => void;
   onRequestVoid: (movement: CashMovement) => void;
   onOpenCategoryManager: () => void;
 }
@@ -48,13 +56,16 @@ interface MovementsViewProps {
 export function MovementsView({
   movements,
   categories,
+  companyName,
   exchangeRate,
   filters,
   canVoidMovements,
   canEditCategories,
   onChangeFilters,
   onQuickCreate,
+  onOpenTransfer,
   onSelectMovement,
+  onPreviewReceipt,
   onRequestVoid,
   onOpenCategoryManager,
 }: MovementsViewProps) {
@@ -159,6 +170,37 @@ export function MovementsView({
           >
             <Minus className="h-4 w-4" />
             Registrar Salida
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenTransfer}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs font-bold text-sky-700 transition-colors hover:bg-sky-100"
+          >
+            <ArrowLeftRight className="h-4 w-4" />
+            Canje / Traslado
+          </button>
+
+          <button
+            type="button"
+            disabled={movements.length === 0}
+            onClick={() => exportMovementsToExcel(movements)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            title="Exportar a Excel (.xlsx)"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+            Excel
+          </button>
+
+          <button
+            type="button"
+            disabled={movements.length === 0}
+            onClick={() => exportMovementsToPdf(movements, companyName)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            title="Exportar a PDF"
+          >
+            <Download className="h-4 w-4 text-rose-500" />
+            PDF
           </button>
         </div>
       </div>
@@ -480,6 +522,17 @@ export function MovementsView({
 
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          {m.receiptPath && (
+                            <button
+                              type="button"
+                              onClick={() => onPreviewReceipt(m.receiptPath!, m.folio)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#99E0D7] bg-[#E6F7F5] px-2 py-1.5 text-xs font-semibold text-[#008575] transition-colors hover:bg-[#d1f2ee]"
+                              title="Ver comprobante adjunto"
+                            >
+                              <Paperclip className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => onSelectMovement(m)}

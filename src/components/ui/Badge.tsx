@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   Banknote,
   Building2,
@@ -83,6 +84,17 @@ export function StatusBadge({ status }: { status: MovementStatus }) {
 }
 
 export function OriginBadge({ origin, arqueoFolio }: { origin?: MovementOrigin; arqueoFolio?: string }) {
+  if (origin === 'TRASLADO') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-700 whitespace-nowrap"
+        title="Canje / Traslado interno entre cajas (excluido de flujo de ingresos/egresos)"
+      >
+        <ArrowLeftRight className="h-3 w-3" />
+        TRASLADO
+      </span>
+    );
+  }
   if (origin !== 'AJUSTE_ARQUEO') return null;
   return (
     <span

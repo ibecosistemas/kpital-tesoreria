@@ -4,11 +4,15 @@ import {
   Banknote,
   Building2,
   Coins,
+  Loader2,
+  Paperclip,
   Plus,
   Settings2,
+  Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { cashService } from '../../services/cashService';
 import type {
   Category,
   CreateMovementInput,
@@ -20,6 +24,11 @@ import {
   PAYMENT_METHODS_ORDER,
 } from '../../types/cash';
 import { formatCurrency, toUsdEquivalent } from '../../utils/format';
+import {
+  formatFileSize,
+  prepareReceiptAttachment,
+  type PreparedAttachment,
+} from '../../utils/imageCompression';
 
 interface MovementModalProps {
   open: boolean;
@@ -52,6 +61,11 @@ export function MovementModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [attachment, setAttachment] = useState<PreparedAttachment | null>(null);
+  const [attachmentName, setAttachmentName] = useState<string | null>(null);
+  const [preparingFile, setPreparingFile] = useState(false);
+
   const activeCategories = useMemo(
     () => categories.filter((c) => c.isActive),
     [categories]
@@ -66,7 +80,10 @@ export function MovementModal({
     setThirdParty('');
     setReference('');
     setNote('');
+    setAttachment(null);
+    setAttachmentName(null);
     setError(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
     const suggested = activeCategories.find((c) => c.suggestedType === initialType);
     setCategoryId(suggested?.id ?? activeCategories[0]?.id ?? '');
   }, [open, initialType]);
@@ -101,6 +118,25 @@ export function MovementModal({
     }
   };
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setPreparingFile(true);
+    try {
+      const prepared = await prepareReceiptAttachment(file);
+      setAttachment(prepared);
+      setAttachmentName(file.name);
+    } catch (err) {
+      setAttachment(null);
+      setAttachmentName(null);
+      setError(err instanceof Error ? err.message : 'No se pudo procesar el archivo.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } finally {
+      setPreparingFile(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -124,6 +160,15 @@ export function MovementModal({
 
     setSubmitting(true);
     try {
+      let receiptPath: string | undefined;
+      if (attachment) {
+        receiptPath = await cashService.uploadReceipt(
+          attachment.blob,
+          attachment.contentType,
+          attachment.extension
+        );
+      }
+
       await onSubmit({
         type,
         amount: parsedAmount,
@@ -132,6 +177,7 @@ export function MovementModal({
         thirdParty: thirdParty.trim(),
         reference: reference.trim() || undefined,
         note: note.trim(),
+        receiptPath,
       });
       onClose();
     } catch (err) {
@@ -366,6 +412,66 @@ export function MovementModal({
               onChange={(e) => setNote(e.target.value)}
               className="w-full resize-none rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#00B19D] focus:outline-none focus:ring-4 focus:ring-[#00B19D]/10"
             />
+          </div>
+
+          {/* Receipt attachment (Image compressed automatically / PDF) */}
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Comprobante <span className="font-normal text-slate-400">(opcional · imagen o PDF)</span>
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              onChange={(e) => void handleFileChange(e)}
+              className="hidden"
+            />
+            {attachment && attachmentName ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#99E0D7] bg-[#E6F7F5]/60 px-3.5 py-2.5 text-xs">
+                <div className="min-w-0 flex items-center gap-2">
+                  <Paperclip className="h-4 w-4 shrink-0 text-[#00B19D]" />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-slate-800">{attachmentName}</p>
+                    <p className="text-[11px] text-[#008575]">
+                      {attachment.wasCompressed
+                        ? `Comprimida: ${formatFileSize(attachment.originalSize)} → ${formatFileSize(attachment.finalSize)}`
+                        : `PDF listo: ${formatFileSize(attachment.finalSize)}`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachment(null);
+                    setAttachmentName(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-rose-600"
+                  aria-label="Quitar comprobante"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={preparingFile}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/40 hover:text-[#008575] disabled:opacity-60"
+              >
+                {preparingFile ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-[#00B19D]" />
+                    Comprimiendo imagen...
+                  </>
+                ) : (
+                  <>
+                    <Paperclip className="h-4 w-4" />
+                    Adjuntar foto de factura, captura Zelle o PDF
+                  </>
+                )}
+              </button>
+            )}
           </div>
 
           {error && (

@@ -1,5 +1,6 @@
 import {
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
   Banknote,
@@ -29,6 +30,7 @@ interface DashboardViewProps {
   recentMovements: CashMovement[];
   canViewLiveBalance: boolean;
   onQuickCreate: (type: MovementType) => void;
+  onOpenTransfer: () => void;
   onViewAllMovements: () => void;
   onSelectMovement: (movement: CashMovement) => void;
 }
@@ -38,6 +40,7 @@ export function DashboardView({
   recentMovements,
   canViewLiveBalance,
   onQuickCreate,
+  onOpenTransfer,
   onViewAllMovements,
   onSelectMovement,
 }: DashboardViewProps) {
@@ -116,12 +119,12 @@ export function DashboardView({
             )}
           </div>
 
-          {/* Two large, always-accessible direct action buttons */}
-          <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
+          {/* Direct action buttons: Entrada, Salida y Canje / Traslado */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap lg:shrink-0">
             <button
               type="button"
               onClick={() => onQuickCreate('ENTRADA')}
-              className="group inline-flex items-center justify-center gap-2.5 rounded-2xl bg-[#00B19D] px-6 py-4 text-[15px] font-bold text-white shadow-md shadow-[#00B19D]/20 transition-all hover:bg-[#009B89] hover:shadow-lg hover:shadow-[#00B19D]/25 active:scale-[0.98]"
+              className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-[#00B19D] px-5 py-3.5 text-sm font-bold text-white shadow-md shadow-[#00B19D]/20 transition-all hover:bg-[#009B89] hover:shadow-lg hover:shadow-[#00B19D]/25 active:scale-[0.98]"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/20 transition-transform group-hover:scale-105">
                 <Plus className="h-4 w-4 stroke-[2.5]" />
@@ -132,12 +135,21 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onQuickCreate('SALIDA')}
-              className="group inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-rose-200 bg-[#FFF1F2] px-6 py-4 text-[15px] font-bold text-[#E11D48] transition-all hover:border-rose-300 hover:bg-rose-100/80 active:scale-[0.98]"
+              className="group inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-rose-200 bg-[#FFF1F2] px-5 py-3.5 text-sm font-bold text-[#E11D48] transition-all hover:border-rose-300 hover:bg-rose-100/80 active:scale-[0.98]"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-200/60 transition-transform group-hover:scale-105">
                 <Minus className="h-4 w-4 stroke-[2.5]" />
               </span>
               Registrar Salida
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenTransfer}
+              className="group inline-flex items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3.5 text-sm font-bold text-sky-700 transition-all hover:border-sky-300 hover:bg-sky-100 active:scale-[0.98]"
+            >
+              <ArrowLeftRight className="h-4 w-4" />
+              Canje / Traslado
             </button>
           </div>
         </div>

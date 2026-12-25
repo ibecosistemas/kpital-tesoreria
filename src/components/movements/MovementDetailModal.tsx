@@ -1,4 +1,4 @@
-import { Ban, Calendar, FileText, Hash, ShieldAlert, Tag, User, X } from 'lucide-react';
+import { Ban, Calendar, FileText, Hash, Paperclip, ShieldAlert, Tag, User, X } from 'lucide-react';
 import type { CashMovement } from '../../types/cash';
 import { PAYMENT_METHOD_META } from '../../types/cash';
 import { formatByMethod, formatCurrency, formatDateTime, formatExchangeRate, toUsdEquivalent } from '../../utils/format';
@@ -9,6 +9,7 @@ interface MovementDetailModalProps {
   canVoidMovements: boolean;
   onClose: () => void;
   onRequestVoid: (movement: CashMovement) => void;
+  onPreviewReceipt: (receiptPath: string, folio: string) => void;
 }
 
 export function MovementDetailModal({
@@ -16,6 +17,7 @@ export function MovementDetailModal({
   canVoidMovements,
   onClose,
   onRequestVoid,
+  onPreviewReceipt,
 }: MovementDetailModalProps) {
   if (!movement) return null;
 
@@ -127,6 +129,17 @@ export function MovementDetailModal({
               </div>
             </div>
           </dl>
+
+          {movement.receiptPath && (
+            <button
+              type="button"
+              onClick={() => onPreviewReceipt(movement.receiptPath!, movement.folio)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#99E0D7] bg-[#E6F7F5]/60 px-4 py-2.5 text-xs font-semibold text-[#008575] transition-colors hover:bg-[#E6F7F5]"
+            >
+              <Paperclip className="h-4 w-4" />
+              Ver comprobante adjunto
+            </button>
+          )}
 
           {/* Void Audit Trail */}
           {isVoided && (

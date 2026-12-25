@@ -1,4 +1,19 @@
-import { Check, LogOut, Menu, Minus, Pencil, Plus, RefreshCw, Shield, UserCheck, Users, X } from 'lucide-react';
+import {
+  Bell,
+  BellOff,
+  Check,
+  Loader2,
+  LogOut,
+  Menu,
+  Minus,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Shield,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import type { AppRoute, MovementType } from '../../types/cash';
@@ -28,7 +43,10 @@ interface HeaderProps {
   exchangeRate: number;
   canEditExchangeRate: boolean;
   canManageUsers: boolean;
-  onUpdateExchangeRate: (rate: number) => Promise<void>;
+  whatsappAlertsEnabled: boolean;
+  onToggleWhatsappAlerts: () => Promise<void>;
+  onUpdateExchangeRate: (rate: number, source?: string) => Promise<void>;
+  onSyncBcvRate: () => Promise<void>;
   onOpenMobileMenu: () => void;
   onOpenUsersModal: () => void;
   onQuickCreate: (type: MovementType) => void;
@@ -41,7 +59,10 @@ export function Header({
   exchangeRate,
   canEditExchangeRate,
   canManageUsers,
+  whatsappAlertsEnabled,
+  onToggleWhatsappAlerts,
   onUpdateExchangeRate,
+  onSyncBcvRate,
   onOpenMobileMenu,
   onOpenUsersModal,
   onQuickCreate,
@@ -52,6 +73,8 @@ export function Header({
   const [editingRate, setEditingRate] = useState(false);
   const [rateDraft, setRateDraft] = useState(String(exchangeRate));
   const [savingRate, setSavingRate] = useState(false);
+  const [syncingBcv, setSyncingBcv] = useState(false);
+  const [togglingAlert, setTogglingAlert] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
@@ -66,10 +89,28 @@ export function Header({
     if (!Number.isFinite(parsed) || parsed <= 0) return;
     setSavingRate(true);
     try {
-      await onUpdateExchangeRate(parsed);
+      await onUpdateExchangeRate(parsed, 'MANUAL');
       setEditingRate(false);
     } finally {
       setSavingRate(false);
+    }
+  };
+
+  const handleBcvClick = async () => {
+    setSyncingBcv(true);
+    try {
+      await onSyncBcvRate();
+    } finally {
+      setSyncingBcv(false);
+    }
+  };
+
+  const handleAlertToggle = async () => {
+    setTogglingAlert(true);
+    try {
+      await onToggleWhatsappAlerts();
+    } finally {
+      setTogglingAlert(false);
     }
   };
 
@@ -153,27 +194,46 @@ export function Header({
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            disabled={!canEditExchangeRate}
-            onClick={() => canEditExchangeRate && setEditingRate(true)}
-            className={`hidden md:inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors ${
-              canEditExchangeRate
-                ? 'hover:border-[#99E0D7] hover:bg-[#E6F7F5]/50 hover:text-[#008575]'
-                : 'cursor-default'
-            }`}
-            title={
-              canEditExchangeRate
-                ? 'Editar tasa de referencia VES/USD'
-                : 'Tasa de referencia VES/USD (solo lectura)'
-            }
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#00B19D]" />
-            <span className="tabular-nums">
-              Ref. $1 = Bs. {formatExchangeRate(exchangeRate)}
-            </span>
-            {canEditExchangeRate && <Pencil className="h-3 w-3 opacity-60" />}
-          </button>
+          <div className="hidden md:inline-flex items-center gap-1">
+            <button
+              type="button"
+              disabled={!canEditExchangeRate}
+              onClick={() => canEditExchangeRate && setEditingRate(true)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors ${
+                canEditExchangeRate
+                  ? 'hover:border-[#99E0D7] hover:bg-[#E6F7F5]/50 hover:text-[#008575]'
+                  : 'cursor-default'
+              }`}
+              title={
+                canEditExchangeRate
+                  ? 'Editar tasa de referencia VES/USD manualmente'
+                  : 'Tasa de referencia VES/USD (solo lectura)'
+              }
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#00B19D]" />
+              <span className="tabular-nums">
+                Ref. $1 = Bs. {formatExchangeRate(exchangeRate)}
+              </span>
+              {canEditExchangeRate && <Pencil className="h-3 w-3 opacity-60" />}
+            </button>
+
+            {canEditExchangeRate && (
+              <button
+                type="button"
+                disabled={syncingBcv}
+                onClick={() => void handleBcvClick()}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition-colors hover:border-[#99E0D7] hover:bg-[#E6F7F5] hover:text-[#008575] disabled:opacity-60"
+                title="Consultar tasa oficial BCV del día y guardarla"
+              >
+                {syncingBcv ? (
+                  <Loader2 className="h-3 w-3 animate-spin text-[#00B19D]" />
+                ) : (
+                  <RefreshCw className="h-3 w-3 text-[#00B19D]" />
+                )}
+                BCV
+              </button>
+            )}
+          </div>
         )}
 
         {/* Quick actions visible on non-dashboard routes */}
@@ -202,15 +262,39 @@ export function Header({
         {user && (
           <div className="flex items-center gap-2 border-l border-[#E2E8F0] pl-2.5">
             {canManageUsers && (
-              <button
-                type="button"
-                onClick={onOpenUsersModal}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#99E0D7] bg-[#E6F7F5] px-2.5 py-2 text-xs font-semibold text-[#008575] transition-colors hover:bg-[#d2f2ee]"
-                title="Crear y gestionar usuarios"
-              >
-                <Users className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Usuarios</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={togglingAlert}
+                  onClick={() => void handleAlertToggle()}
+                  className={`inline-flex items-center justify-center rounded-xl border p-2 text-xs transition-colors disabled:opacity-50 ${
+                    whatsappAlertsEnabled
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      : 'border-[#E2E8F0] bg-white text-slate-400 hover:bg-slate-50'
+                  }`}
+                  title={
+                    whatsappAlertsEnabled
+                      ? 'Alertas WhatsApp de arqueos: ACTIVADAS (clic para pausar)'
+                      : 'Alertas WhatsApp de arqueos: DESACTIVADAS (clic para activar)'
+                  }
+                >
+                  {whatsappAlertsEnabled ? (
+                    <Bell className="h-3.5 w-3.5" />
+                  ) : (
+                    <BellOff className="h-3.5 w-3.5" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenUsersModal}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#99E0D7] bg-[#E6F7F5] px-2.5 py-2 text-xs font-semibold text-[#008575] transition-colors hover:bg-[#d2f2ee]"
+                  title="Crear y gestionar usuarios"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Usuarios</span>
+                </button>
+              </>
             )}
 
             <div className="hidden sm:flex flex-col items-end leading-tight">

@@ -1,5 +1,6 @@
 import { requireSupabase } from '../lib/supabase';
 import type {
+  AlertSettings,
   ArqueoDifferenceStatus,
   ArqueoMethodResult,
   ArqueoRecord,
@@ -12,14 +13,17 @@ import type {
   Category,
   CreateArqueoInput,
   CreateMovementInput,
+  CreateTransferInput,
   CurrencyCode,
   DenominationLine,
   ICashService,
   MethodBreakdown,
   MovementFilters,
+  MovementOrigin,
   MovementStatus,
   MovementType,
   PaymentMethod,
+  TransferResult,
   TreasurySettings,
   VoidMovementInput,
 } from '../types/cash';
@@ -62,7 +66,7 @@ interface DbMovementRow {
   id: string;
   folio: string;
   fecha: string;
-  tipo: 'ENTRADA' | 'SALIDA' | 'AJUSTE_ARQUEO';
+  tipo: 'ENTRADA' | 'SALIDA' | 'AJUSTE_ARQUEO' | 'TRASLADO';
   direccion: 'ENTRADA' | 'SALIDA';
   metodo: PaymentMethod;
   moneda: CurrencyCode;
@@ -78,6 +82,8 @@ interface DbMovementRow {
   anulado_en: string | null;
   anulado_por_nombre: string | null;
   arqueo_folio: string | null;
+  transfer_group_id: string | null;
+  comprobante_url: string | null;
   usuario_id: string;
   usuario_nombre: string;
 }
@@ -129,7 +135,13 @@ function toNum(value: number | string | null | undefined): number {
 }
 
 function mapMovement(row: DbMovementRow): CashMovement {
-  const isAdjustment = row.tipo === 'AJUSTE_ARQUEO';
+  const origin: MovementOrigin =
+    row.tipo === 'AJUSTE_ARQUEO'
+      ? 'AJUSTE_ARQUEO'
+      : row.tipo === 'TRASLADO'
+      ? 'TRASLADO'
+      : 'MANUAL';
+
   return {
     id: row.id,
     folio: row.folio,
@@ -144,8 +156,10 @@ function mapMovement(row: DbMovementRow): CashMovement {
     reference: row.referencia ?? undefined,
     note: row.nota,
     status: row.estado,
-    origin: isAdjustment ? 'AJUSTE_ARQUEO' : 'MANUAL',
+    origin,
     arqueoFolio: row.arqueo_folio ?? undefined,
+    transferGroupId: row.transfer_group_id ?? undefined,
+    receiptPath: row.comprobante_url ?? undefined,
     createdAt: row.fecha,
     createdBy: row.usuario_nombre,
     voidReason: row.motivo_anulacion ?? undefined,
@@ -455,6 +469,7 @@ class SupabaseCashService implements ICashService {
           input.note.trim() ||
           `${input.type === 'ENTRADA' ? 'Ingreso' : 'Egreso'} registrado en caja`,
         estado: 'ACTIVO',
+        comprobante_url: input.receiptPath ?? null,
         usuario_id: profile.id,
         usuario_nombre: profile.nombre,
       })
@@ -609,16 +624,17 @@ class SupabaseCashService implements ICashService {
     return mapSettings(data);
   }
 
-  async updateExchangeRate(rateVesPerUsd: number): Promise<TreasurySettings> {
+  async updateExchangeRate(rateVesPerUsd: number, source: string = 'MANUAL'): Promise<TreasurySettings> {
     const client = requireSupabase();
     if (!Number.isFinite(rateVesPerUsd) || rateVesPerUsd <= 0) {
       throw new Error('La tasa de cambio debe ser un valor mayor a 0.');
     }
 
+    const rounded = round2(rateVesPerUsd);
     const { data, error } = await client
       .from('configuracion')
       .update({
-        exchange_rate_ves_per_usd: round2(rateVesPerUsd),
+        exchange_rate_ves_per_usd: rounded,
         updated_at: new Date().toISOString(),
       })
       .eq('id', 1)
@@ -629,7 +645,163 @@ class SupabaseCashService implements ICashService {
       throw formatSupabaseError(error ?? {}, 'No se pudo actualizar la tasa de cambio.');
     }
 
+    // Registrar historial en tasas_cambio (no bloquea si la tabla aún no fue migrada)
+    try {
+      const profile = await this.getCurrentProfile();
+      await client.from('tasas_cambio').insert({
+        tasa: rateVesPerUsd,
+        fuente: source,
+        usuario_id: profile.id,
+        usuario_nombre: profile.nombre,
+      });
+    } catch (histErr) {
+      console.warn('No se pudo guardar el historial en tasas_cambio:', histErr);
+    }
+
     return mapSettings(data);
+  }
+
+  async createTransfer(input: CreateTransferInput): Promise<TransferResult> {
+    const client = requireSupabase();
+    const { data, error } = await client.rpc('registrar_traslado', {
+      p_metodo_origen: input.fromMethod,
+      p_monto_origen: round2(input.fromAmount),
+      p_metodo_destino: input.toMethod,
+      p_monto_destino: round2(input.toAmount),
+      p_tasa: round2(input.exchangeRate),
+      p_nota: input.note?.trim() || '',
+    });
+
+    if (error || !data) {
+      throw formatSupabaseError(error ?? {}, 'No se pudo registrar el canje / traslado.');
+    }
+
+    const raw = data as {
+      transferGroupId: string;
+      reference: string;
+      salida: DbMovementRow;
+      entrada: DbMovementRow;
+    };
+
+    return {
+      transferGroupId: raw.transferGroupId,
+      reference: raw.reference,
+      outflow: mapMovement(raw.salida),
+      inflow: mapMovement(raw.entrada),
+    };
+  }
+
+  async uploadReceipt(blob: Blob, contentType: string, extension: string): Promise<string> {
+    const client = requireSupabase();
+    const now = new Date();
+    const folder = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const unique =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const path = `${folder}/${unique}.${extension}`;
+
+    const { error } = await client.storage
+      .from('comprobantes')
+      .upload(path, blob, {
+        contentType,
+        upsert: false,
+      });
+
+    if (error) {
+      throw formatSupabaseError(error, 'No se pudo subir el comprobante a Supabase Storage.');
+    }
+
+    return path;
+  }
+
+  async getReceiptSignedUrl(path: string): Promise<string> {
+    const client = requireSupabase();
+    const { data, error } = await client.storage
+      .from('comprobantes')
+      .createSignedUrl(path, 60 * 10); // URL firmada válida por 10 minutos
+
+    if (error || !data?.signedUrl) {
+      throw formatSupabaseError(error ?? {}, 'No se pudo obtener la vista previa del comprobante.');
+    }
+
+    return data.signedUrl;
+  }
+
+  async getAlertSettings(): Promise<AlertSettings> {
+    const client = requireSupabase();
+    const { data, error } = await client
+      .from('configuracion_alertas')
+      .select('whatsapp_arqueos_activo, updated_at')
+      .eq('id', 1)
+      .maybeSingle<{ whatsapp_arqueos_activo: boolean; updated_at: string }>();
+
+    if (error || !data) {
+      return { whatsappArqueosEnabled: true, updatedAt: new Date().toISOString() };
+    }
+    return {
+      whatsappArqueosEnabled: Boolean(data.whatsapp_arqueos_activo),
+      updatedAt: data.updated_at,
+    };
+  }
+
+  async updateAlertSettings(whatsappArqueosEnabled: boolean): Promise<AlertSettings> {
+    const client = requireSupabase();
+    const { data, error } = await client
+      .from('configuracion_alertas')
+      .update({
+        whatsapp_arqueos_activo: whatsappArqueosEnabled,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', 1)
+      .select('whatsapp_arqueos_activo, updated_at')
+      .single<{ whatsapp_arqueos_activo: boolean; updated_at: string }>();
+
+    if (error || !data) {
+      throw formatSupabaseError(error ?? {}, 'No se pudo actualizar la configuración de alertas.');
+    }
+
+    return {
+      whatsappArqueosEnabled: Boolean(data.whatsapp_arqueos_activo),
+      updatedAt: data.updated_at,
+    };
+  }
+
+  /**
+   * Invoca la Edge Function `whatsapp-arqueo-alert` ÚNICAMENTE al cerrar un arqueo.
+   * Nunca lanza error hacia el flujo principal para no bloquear ni revertir el cierre.
+   */
+  async notifyArqueoWhatsApp(record: ArqueoRecord): Promise<void> {
+    try {
+      const alertSettings = await this.getAlertSettings();
+      if (!alertSettings.whatsappArqueosEnabled) return;
+
+      const client = requireSupabase();
+      const { error } = await client.functions.invoke('whatsapp-arqueo-alert', {
+        body: {
+          codigo_arqueo: record.folio,
+          responsable: record.createdBy,
+          estado: record.overallStatus,
+          total_esperado_usd: round2(record.totalExpectedUsd),
+          total_contado_usd: round2(record.totalCountedUsd),
+          diferencia_usd: round2(record.totalDifferenceUsd),
+          resumen_metodos: record.methods.map((m) => ({
+            method: m.method,
+            currency: m.currency,
+            expected: round2(m.expectedAmount),
+            counted: round2(m.countedAmount),
+            difference: round2(m.difference),
+            status: m.status,
+          })),
+        },
+      });
+
+      if (error) {
+        console.error('Error al invocar alerta WhatsApp de arqueo:', error);
+      }
+    } catch (err) {
+      console.error('Fallo silencioso al enviar alerta WhatsApp de arqueo:', err);
+    }
   }
 
   async getArqueos(): Promise<ArqueoRecord[]> {
@@ -705,7 +877,7 @@ class SupabaseCashService implements ICashService {
   }
 
   async getCashFlowReport(filters: CashFlowFilters): Promise<CashFlowReport> {
-    const [settings, movements] = await Promise.all([
+    const [settings, rawMovements] = await Promise.all([
       this.getSettings(),
       this.getMovements({
         dateFrom: filters.dateFrom,
@@ -715,6 +887,9 @@ class SupabaseCashService implements ICashService {
         status: 'ACTIVO',
       }),
     ]);
+
+    // Excluir estrictamente TRASLADO de los gráficos y totales de Entradas/Salidas
+    const movements = rawMovements.filter((m) => m.origin !== 'TRASLADO');
 
     const rate = round2(settings.exchangeRateVesPerUsd);
     const dayMap = new Map<string, CashFlowDayRow>();

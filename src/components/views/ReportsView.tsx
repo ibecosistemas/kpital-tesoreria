@@ -4,7 +4,9 @@ import {
   BarChart3,
   Calendar,
   ClipboardCheck,
+  Download,
   Eye,
+  FileSpreadsheet,
   Lock,
   Scale,
   TrendingDown,
@@ -27,6 +29,7 @@ import {
   getLocalDateInputValue,
   round2,
 } from '../../utils/format';
+import { exportCashFlowToExcel, exportCashFlowToPdf } from '../../utils/export';
 import { ArqueoStatusBadge } from '../ui/Badge';
 import { EmptyState } from '../ui/EmptyState';
 
@@ -34,6 +37,7 @@ type ReportTab = 'flujo' | 'arqueos';
 
 interface ReportsViewProps {
   initialTab?: ReportTab;
+  companyName: string;
   categories: Category[];
   arqueos: ArqueoRecord[];
   canViewArqueoHistory: boolean;
@@ -233,6 +237,7 @@ function CashFlowSvgChart({ report }: { report: CashFlowReport }) {
 
 export function ReportsView({
   initialTab = 'flujo',
+  companyName,
   categories,
   arqueos,
   canViewArqueoHistory,
@@ -369,13 +374,35 @@ export function ReportsView({
               </div>
 
               {report && (
-                <span className="text-xs text-slate-500">
-                  Tasa ref.:{' '}
-                  <strong className="text-slate-700 tabular-nums">
-                    $1 = Bs. {formatExchangeRate(report.exchangeRateVesPerUsd)}
-                  </strong>{' '}
-                  · {report.totalMovements} movimiento{report.totalMovements === 1 ? '' : 's'}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-slate-500">
+                    Tasa ref.:{' '}
+                    <strong className="text-slate-700 tabular-nums">
+                      $1 = Bs. {formatExchangeRate(report.exchangeRateVesPerUsd)}
+                    </strong>{' '}
+                    · {report.totalMovements} mov. <span className="text-slate-400">(sin traslados)</span>
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={report.totalMovements === 0}
+                    onClick={() => exportCashFlowToExcel(report)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                    Excel
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={report.totalMovements === 0}
+                    onClick={() => exportCashFlowToPdf(report, companyName)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5 text-rose-500" />
+                    PDF Mensual
+                  </button>
+                </div>
               )}
             </div>
 
