@@ -33,6 +33,7 @@ import {
   toUsdEquivalent,
 } from '../../utils/format';
 import { exportMovementsToExcel, exportMovementsToPdf } from '../../utils/export';
+import { parseReceiptPaths } from '../../utils/receiptPaths';
 import { MethodBadge, OriginBadge, StatusBadge, TypeBadge } from '../ui/Badge';
 import { EmptyState } from '../ui/EmptyState';
 
@@ -522,16 +523,20 @@ export function MovementsView({
 
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
-                          {m.receiptPath && (
-                            <button
-                              type="button"
-                              onClick={() => onPreviewReceipt(m.receiptPath!, m.folio)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#99E0D7] bg-[#E6F7F5] px-2 py-1.5 text-xs font-semibold text-[#008575] transition-colors hover:bg-[#d1f2ee]"
-                              title="Ver comprobante adjunto"
-                            >
-                              <Paperclip className="h-3.5 w-3.5" />
-                            </button>
-                          )}
+                          {m.receiptPath && (() => {
+                            const count = parseReceiptPaths(m.receiptPath).length;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onPreviewReceipt(m.receiptPath!, m.folio)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#99E0D7] bg-[#E6F7F5] px-2 py-1.5 text-xs font-semibold text-[#008575] transition-colors hover:bg-[#d1f2ee]"
+                                title={count > 1 ? `Ver ${count} comprobantes` : 'Ver comprobante adjunto'}
+                              >
+                                <Paperclip className="h-3.5 w-3.5" />
+                                {count > 1 && <span className="text-[10px]">{count}</span>}
+                              </button>
+                            );
+                          })()}
 
                           <button
                             type="button"

@@ -2,6 +2,7 @@ import { Ban, Calendar, FileText, Hash, Paperclip, ShieldAlert, Tag, User, X } f
 import type { CashMovement } from '../../types/cash';
 import { PAYMENT_METHOD_META } from '../../types/cash';
 import { formatByMethod, formatCurrency, formatDateTime, formatExchangeRate, toUsdEquivalent } from '../../utils/format';
+import { parseReceiptPaths } from '../../utils/receiptPaths';
 import { MethodBadge, OriginBadge, StatusBadge, TypeBadge } from '../ui/Badge';
 
 interface MovementDetailModalProps {
@@ -130,16 +131,19 @@ export function MovementDetailModal({
             </div>
           </dl>
 
-          {movement.receiptPath && (
-            <button
-              type="button"
-              onClick={() => onPreviewReceipt(movement.receiptPath!, movement.folio)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#99E0D7] bg-[#E6F7F5]/60 px-4 py-2.5 text-xs font-semibold text-[#008575] transition-colors hover:bg-[#E6F7F5]"
-            >
-              <Paperclip className="h-4 w-4" />
-              Ver comprobante adjunto
-            </button>
-          )}
+          {movement.receiptPath && (() => {
+            const count = parseReceiptPaths(movement.receiptPath).length;
+            return (
+              <button
+                type="button"
+                onClick={() => onPreviewReceipt(movement.receiptPath!, movement.folio)}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#99E0D7] bg-[#E6F7F5]/60 px-4 py-2.5 text-xs font-semibold text-[#008575] transition-colors hover:bg-[#E6F7F5]"
+              >
+                <Paperclip className="h-4 w-4" />
+                {count > 1 ? `Ver comprobantes adjuntos (${count})` : 'Ver comprobante adjunto'}
+              </button>
+            );
+          })()}
 
           {/* Void Audit Trail */}
           {isVoided && (

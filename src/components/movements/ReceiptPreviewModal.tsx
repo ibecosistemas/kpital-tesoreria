@@ -1,6 +1,15 @@
-import { AlertCircle, ExternalLink, FileText, Loader2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  Loader2,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { cashService } from '../../services/cashService';
+import { parseReceiptPaths } from '../../utils/receiptPaths';
 
 interface ReceiptPreviewModalProps {
   receiptPath: string | null;
@@ -13,25 +22,34 @@ export function ReceiptPreviewModal({
   folio,
   onClose,
 }: ReceiptPreviewModalProps) {
-  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const paths = useMemo(() => parseReceiptPaths(receiptPath), [receiptPath]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!receiptPath) {
-      setSignedUrl(null);
-      setError(null);
-      return;
-    }
+    setActiveIndex(0);
+    setSignedUrls({});
+    setError(null);
+  }, [receiptPath]);
+
+  const currentPath = paths[activeIndex] ?? null;
+  const currentUrl = currentPath ? signedUrls[currentPath] ?? null : null;
+
+  useEffect(() => {
+    if (!currentPath || signedUrls[currentPath]) return;
 
     let active = true;
     setLoading(true);
     setError(null);
 
     void cashService
-      .getReceiptSignedUrl(receiptPath)
+      .getReceiptSignedUrl(currentPath)
       .then((url) => {
-        if (active) setSignedUrl(url);
+        if (active) {
+          setSignedUrls((prev) => ({ ...prev, [currentPath]: url }));
+        }
       })
       .catch((err) => {
         if (active) {
@@ -49,11 +67,12 @@ export function ReceiptPreviewModal({
     return () => {
       active = false;
     };
-  }, [receiptPath]);
+  }, [currentPath, signedUrls]);
 
-  if (!receiptPath) return null;
+  if (!receiptPath || paths.length === 0) return null;
 
-  const isPdf = receiptPath.toLowerCase().endsWith('.pdf');
+  const isPdf = currentPath?.toLowerCase().endsWith('.pdf') ?? false;
+  const hasMultiple = paths.length > 1;
 
   return (
     <div
@@ -62,14 +81,15 @@ export function ReceiptPreviewModal({
       aria-modal="true"
     >
       <div className="animate-modal-in flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F7F5] text-[#00B19D]">
+        <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] px-6 py-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E6F7F5] text-[#00B19D]">
               <FileText className="h-4 w-4" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Comprobante {folio ? `· ${folio}` : ''}
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-bold text-slate-900">
+                {hasMultiple ? `Comprobantes (${activeIndex + 1} de ${paths.length})` : 'Comprobante'}{' '}
+                {folio ? `· ${folio}` : ''}
               </h2>
               <p className="text-[11px] text-slate-500">
                 Archivo privado (URL firmada temporal de 10 min)
@@ -77,10 +97,10 @@ export function ReceiptPreviewModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {signedUrl && (
+          <div className="flex items-center gap-2 shrink-0">
+            {currentUrl && (
               <a
-                href={signedUrl}
+                href={currentUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -100,6 +120,48 @@ export function ReceiptPreviewModal({
           </div>
         </div>
 
+        {/* Multi-file selector tabs */}
+        {hasMultiple && (
+          <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2">
+            <button
+              type="button"
+              disabled={activeIndex === 0}
+              onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Anterior
+            </button>
+
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {paths.map((p, idx) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setActiveIndex(idx)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                    idx === activeIndex
+                      ? 'bg-[#00B19D] text-white'
+                      : 'border border-[#E2E8F0] bg-white text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  #{idx + 1} {p.toLowerCase().endsWith('.pdf') ? 'PDF' : 'Foto'}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              disabled={activeIndex === paths.length - 1}
+              onClick={() => setActiveIndex((i) => Math.min(paths.length - 1, i + 1))}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              Siguiente
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="flex min-h-[320px] flex-1 items-center justify-center overflow-auto bg-[#F8FAFC] p-4">
           {loading && (
             <div className="flex items-center gap-2 text-sm text-slate-500">
@@ -115,18 +177,18 @@ export function ReceiptPreviewModal({
             </div>
           )}
 
-          {!loading && !error && signedUrl && isPdf && (
+          {!loading && !error && currentUrl && isPdf && (
             <iframe
-              src={signedUrl}
-              title={`Comprobante ${folio ?? ''}`}
+              src={currentUrl}
+              title={`Comprobante ${activeIndex + 1} ${folio ?? ''}`}
               className="h-[68vh] w-full rounded-xl border border-[#E2E8F0] bg-white"
             />
           )}
 
-          {!loading && !error && signedUrl && !isPdf && (
+          {!loading && !error && currentUrl && !isPdf && (
             <img
-              src={signedUrl}
-              alt={`Comprobante ${folio ?? ''}`}
+              src={currentUrl}
+              alt={`Comprobante ${activeIndex + 1} ${folio ?? ''}`}
               className="max-h-[70vh] w-auto rounded-xl border border-[#E2E8F0] bg-white object-contain shadow-xs"
             />
           )}

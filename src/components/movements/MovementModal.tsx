@@ -32,6 +32,14 @@ import {
   prepareReceiptAttachment,
   type PreparedAttachment,
 } from '../../utils/imageCompression';
+import { serializeReceiptPaths } from '../../utils/receiptPaths';
+
+interface QueuedAttachment extends PreparedAttachment {
+  id: string;
+  name: string;
+}
+
+const MAX_ATTACHMENTS = 10;
 
 interface MovementModalProps {
   open: boolean;
@@ -67,8 +75,7 @@ export function MovementModal({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
-  const [attachment, setAttachment] = useState<PreparedAttachment | null>(null);
-  const [attachmentName, setAttachmentName] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<QueuedAttachment[]>([]);
   const [preparingFile, setPreparingFile] = useState(false);
 
   const resetFileInputs = () => {
@@ -91,8 +98,7 @@ export function MovementModal({
     setThirdParty('');
     setReference('');
     setNote('');
-    setAttachment(null);
-    setAttachmentName(null);
+    setAttachments([]);
     setError(null);
     resetFileInputs();
     const suggested = activeCategories.find((c) => c.suggestedType === initialType);
@@ -130,21 +136,39 @@ export function MovementModal({
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const fileList = e.target.files ? Array.from(e.target.files) : [];
+    if (fileList.length === 0) return;
+
     setError(null);
+    const remaining = MAX_ATTACHMENTS - attachments.length;
+    if (remaining <= 0) {
+      setError(`Máximo ${MAX_ATTACHMENTS} comprobantes por movimiento.`);
+      resetFileInputs();
+      return;
+    }
+
+    const toProcess = fileList.slice(0, remaining);
+    if (fileList.length > remaining) {
+      setError(`Solo se agregaron ${remaining} archivo(s) (máximo ${MAX_ATTACHMENTS}).`);
+    }
+
     setPreparingFile(true);
     try {
-      const prepared = await prepareReceiptAttachment(file);
-      setAttachment(prepared);
-      setAttachmentName(file.name);
+      const preparedList: QueuedAttachment[] = [];
+      for (const file of toProcess) {
+        const prepared = await prepareReceiptAttachment(file);
+        preparedList.push({
+          ...prepared,
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name,
+        });
+      }
+      setAttachments((prev) => [...prev, ...preparedList]);
     } catch (err) {
-      setAttachment(null);
-      setAttachmentName(null);
       setError(err instanceof Error ? err.message : 'No se pudo procesar el archivo.');
-      resetFileInputs();
     } finally {
       setPreparingFile(false);
+      resetFileInputs();
     }
   };
 
@@ -172,12 +196,17 @@ export function MovementModal({
     setSubmitting(true);
     try {
       let receiptPath: string | undefined;
-      if (attachment) {
-        receiptPath = await cashService.uploadReceipt(
-          attachment.blob,
-          attachment.contentType,
-          attachment.extension
-        );
+      if (attachments.length > 0) {
+        const uploadedPaths: string[] = [];
+        for (const item of attachments) {
+          const uploaded = await cashService.uploadReceipt(
+            item.blob,
+            item.contentType,
+            item.extension
+          );
+          uploadedPaths.push(uploaded);
+        }
+        receiptPath = serializeReceiptPaths(uploadedPaths);
       }
 
       await onSubmit({
@@ -425,13 +454,20 @@ export function MovementModal({
             />
           </div>
 
-          {/* Receipt attachment: Cámara, Galería nativa (Photo Picker) o PDF */}
+          {/* Receipt attachments: múltiples fotos / cámara / PDFs */}
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Comprobante <span className="font-normal text-slate-400">(opcional · imagen o PDF)</span>
-            </label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Comprobantes <span className="font-normal text-slate-400">(opcional · máx. {MAX_ATTACHMENTS})</span>
+              </label>
+              {attachments.length > 0 && (
+                <span className="text-[11px] font-semibold text-[#008575]">
+                  {attachments.length} adjunto{attachments.length > 1 ? 's' : ''}
+                </span>
+              )}
+            </div>
 
-            {/* Inputs separados para que móvil abra Fotos/Cámara nativos en lugar del explorador de archivos */}
+            {/* Inputs separados: Fotos y PDF soportan selección múltiple (`multiple`) */}
             <input
               ref={cameraInputRef}
               type="file"
@@ -444,6 +480,7 @@ export function MovementModal({
               ref={galleryInputRef}
               type="file"
               accept="image/*"
+              multiple
               onChange={(e) => void handleFileChange(e)}
               className="hidden"
             />
@@ -451,70 +488,81 @@ export function MovementModal({
               ref={pdfInputRef}
               type="file"
               accept="application/pdf"
+              multiple
               onChange={(e) => void handleFileChange(e)}
               className="hidden"
             />
 
-            {attachment && attachmentName ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#99E0D7] bg-[#E6F7F5]/60 px-3.5 py-2.5 text-xs">
-                <div className="min-w-0 flex items-center gap-2">
-                  <Paperclip className="h-4 w-4 shrink-0 text-[#00B19D]" />
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-800">{attachmentName}</p>
-                    <p className="text-[11px] text-[#008575]">
-                      {attachment.wasCompressed
-                        ? `Comprimida: ${formatFileSize(attachment.originalSize)} → ${formatFileSize(attachment.finalSize)}`
-                        : `PDF listo: ${formatFileSize(attachment.finalSize)}`}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttachment(null);
-                    setAttachmentName(null);
-                    resetFileInputs();
-                  }}
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-rose-600"
-                  aria-label="Quitar comprobante"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ) : preparingFile ? (
+            {/* Lista de archivos adjuntos */}
+            {attachments.length > 0 && (
+              <ul className="mb-2.5 space-y-1.5">
+                {attachments.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#99E0D7] bg-[#E6F7F5]/60 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 flex items-center gap-2">
+                      <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#00B19D]" />
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-slate-800">{item.name}</p>
+                        <p className="text-[10px] text-[#008575]">
+                          {item.wasCompressed
+                            ? `Comprimida: ${formatFileSize(item.originalSize)} → ${formatFileSize(item.finalSize)}`
+                            : `PDF listo: ${formatFileSize(item.finalSize)}`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAttachments((prev) => prev.filter((a) => a.id !== item.id))
+                      }
+                      className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-rose-600"
+                      aria-label="Quitar comprobante"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {preparingFile ? (
               <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#99E0D7] bg-[#E6F7F5]/40 px-4 py-3 text-xs font-semibold text-[#008575]">
                 <Loader2 className="h-4 w-4 animate-spin text-[#00B19D]" />
-                Comprimiendo imagen...
+                Comprimiendo imágenes...
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => cameraInputRef.current?.click()}
-                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/50 hover:text-[#008575]"
-                >
-                  <Camera className="h-4 w-4 text-[#00B19D]" />
-                  Cámara
-                </button>
+              attachments.length < MAX_ATTACHMENTS && (
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/50 hover:text-[#008575]"
+                  >
+                    <Camera className="h-4 w-4 text-[#00B19D]" />
+                    Cámara
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => galleryInputRef.current?.click()}
-                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/50 hover:text-[#008575]"
-                >
-                  <ImageIcon className="h-4 w-4 text-[#00B19D]" />
-                  Fotos
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/50 hover:text-[#008575]"
+                  >
+                    <ImageIcon className="h-4 w-4 text-[#00B19D]" />
+                    Fotos
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => pdfInputRef.current?.click()}
-                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/50 hover:text-[#008575]"
-                >
-                  <FileText className="h-4 w-4 text-rose-500" />
-                  PDF
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => pdfInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/50 hover:text-[#008575]"
+                  >
+                    <FileText className="h-4 w-4 text-rose-500" />
+                    PDF
+                  </button>
+                </div>
+              )
             )}
           </div>
 
