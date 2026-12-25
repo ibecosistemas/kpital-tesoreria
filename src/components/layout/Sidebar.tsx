@@ -1,7 +1,9 @@
 import {
+  Activity,
   ArrowLeftRight,
   BarChart3,
   ClipboardCheck,
+  FlaskConical,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -47,6 +49,22 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+const TECNICO_NAV_ITEMS: NavItem[] = [
+  {
+    id: 'diagnostico',
+    label: 'Diagnóstico del Sistema',
+    shortLabel: 'Diagnóstico',
+    icon: Activity,
+  },
+  {
+    id: 'sandbox',
+    label: 'Modo Sandbox',
+    shortLabel: 'Sandbox',
+    icon: FlaskConical,
+    badge: 'Demo',
+  },
+];
+
 interface SidebarProps {
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
@@ -68,7 +86,8 @@ export function Sidebar({
   companyName,
   cashRegisterName,
 }: SidebarProps) {
-  const { user, role } = useAuth();
+  const { user, role, isTecnico } = useAuth();
+  const visibleItems = isTecnico ? TECNICO_NAV_ITEMS : NAV_ITEMS;
   const handleSelect = (route: AppRoute) => {
     onNavigate(route);
     onCloseMobile();
@@ -126,10 +145,10 @@ export function Sidebar({
             className={`px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 ${collapsed ? 'lg:hidden' : ''
               }`}
           >
-            Tesorería
+            {isTecnico ? 'Soporte Técnico' : 'Tesorería'}
           </p>
 
-          {NAV_ITEMS.map((item) => {
+          {visibleItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeRoute === item.id;
             return (
@@ -190,12 +209,16 @@ export function Sidebar({
                 {role && (
                   <span
                     className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
-                      role === 'ADMIN'
+                      user?.isOwner
+                        ? 'bg-amber-100 text-amber-800'
+                        : role === 'ADMIN'
                         ? 'bg-[#E6F7F5] text-[#008575]'
+                        : role === 'TECNICO'
+                        ? 'bg-purple-100 text-purple-800'
                         : 'bg-slate-200 text-slate-700'
                     }`}
                   >
-                    {role}
+                    {user?.isOwner ? '👑 PROPIETARIO' : role}
                   </span>
                 )}
               </div>

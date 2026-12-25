@@ -6,6 +6,8 @@ export interface ManagedUser {
   name: string;
   email: string;
   role: UserRole;
+  isOwner: boolean;
+  isActive: boolean;
   createdAt: string;
 }
 
@@ -21,6 +23,8 @@ interface ProfileRow {
   nombre: string;
   email: string;
   rol: UserRole;
+  es_propietario?: boolean | null;
+  activo?: boolean | null;
   created_at: string;
 }
 
@@ -30,6 +34,8 @@ function mapRow(row: ProfileRow): ManagedUser {
     name: row.nombre,
     email: row.email,
     role: row.rol,
+    isOwner: Boolean(row.es_propietario),
+    isActive: row.activo !== false,
     createdAt: row.created_at,
   };
 }
@@ -39,7 +45,8 @@ export const userService = {
     const client = requireSupabase();
     const { data, error } = await client
       .from('profiles')
-      .select('id, nombre, email, rol, created_at')
+      .select('id, nombre, email, rol, es_propietario, activo, created_at')
+      .order('es_propietario', { ascending: false })
       .order('created_at', { ascending: true })
       .returns<ProfileRow[]>();
 
@@ -75,7 +82,7 @@ export const userService = {
     if (error || !data) {
       throw new Error(
         error?.message ||
-          'No se pudo crear el usuario. Verifica haber ejecutado la función crear_usuario_admin en Supabase.'
+          'No se pudo crear el usuario. Verifica tus permisos.'
       );
     }
 
@@ -91,6 +98,22 @@ export const userService = {
 
     if (error || !data) {
       throw new Error(error?.message || 'No se pudo actualizar el rol del usuario.');
+    }
+
+    return mapRow(data as ProfileRow);
+  },
+
+  async toggleUserActive(userId: string, isActive: boolean): Promise<ManagedUser> {
+    const client = requireSupabase();
+    const { data, error } = await client.rpc('actualizar_estado_usuario', {
+      p_user_id: userId,
+      p_activo: isActive,
+    });
+
+    if (error || !data) {
+      throw new Error(
+        error?.message || 'No se pudo actualizar el estado del usuario.'
+      );
     }
 
     return mapRow(data as ProfileRow);

@@ -36,6 +36,14 @@ const ROUTE_TITLES: Record<AppRoute, { title: string; subtitle: string }> = {
     title: 'Reportes',
     subtitle: 'Flujo de caja e historial auditable de arqueos',
   },
+  diagnostico: {
+    title: 'Diagnóstico del Sistema',
+    subtitle: 'Monitoreo técnico aislado (sin acceso a datos financieros)',
+  },
+  sandbox: {
+    title: 'Modo Sandbox Técnico',
+    subtitle: 'Entorno de pruebas seguras con datos ficticios',
+  },
 };
 
 interface HeaderProps {
@@ -69,7 +77,7 @@ export function Header({
   onSignOut,
   isSyncing,
 }: HeaderProps) {
-  const { user, role } = useAuth();
+  const { user, role, isTecnico } = useAuth();
   const [editingRate, setEditingRate] = useState(false);
   const [rateDraft, setRateDraft] = useState(String(exchangeRate));
   const [savingRate, setSavingRate] = useState(false);
@@ -151,8 +159,8 @@ export function Header({
       </div>
 
       <div className="flex items-center gap-2.5 shrink-0">
-        {/* Editable reference exchange rate pill (ADMIN only can edit) */}
-        {editingRate && canEditExchangeRate ? (
+        {/* Editable reference exchange rate pill (hidden for TECNICO) */}
+        {isTecnico ? null : editingRate && canEditExchangeRate ? (
           <div className="flex items-center gap-1.5 rounded-xl border border-[#00B19D] bg-[#E6F7F5]/60 px-2.5 py-1.5">
             <span className="text-xs font-medium text-slate-600 whitespace-nowrap">
               1 USD = Bs.
@@ -236,8 +244,8 @@ export function Header({
           </div>
         )}
 
-        {/* Quick actions visible on non-dashboard routes */}
-        {activeRoute !== 'inicio' && (
+        {/* Quick actions visible on non-dashboard routes (hidden for TECNICO) */}
+        {!isTecnico && activeRoute !== 'inicio' && (
           <div className="hidden lg:flex items-center gap-2">
             <button
               type="button"
@@ -303,17 +311,27 @@ export function Header({
               </span>
               <span
                 className={`mt-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
-                  role === 'ADMIN'
+                  user.isOwner
+                    ? 'bg-amber-100 text-amber-800'
+                    : role === 'ADMIN'
                     ? 'bg-[#E6F7F5] text-[#008575]'
+                    : role === 'TECNICO'
+                    ? 'bg-purple-100 text-purple-800'
                     : 'bg-slate-200 text-slate-700'
                 }`}
               >
-                {role === 'ADMIN' ? (
-                  <Shield className="h-2.5 w-2.5" />
+                {user.isOwner ? (
+                  <>👑 Propietario</>
                 ) : (
-                  <UserCheck className="h-2.5 w-2.5" />
+                  <>
+                    {role === 'ADMIN' ? (
+                      <Shield className="h-2.5 w-2.5" />
+                    ) : (
+                      <UserCheck className="h-2.5 w-2.5" />
+                    )}
+                    {role}
+                  </>
                 )}
-                {role}
               </span>
             </div>
 

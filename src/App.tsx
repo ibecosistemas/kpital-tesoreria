@@ -16,6 +16,8 @@ import { ArqueoView } from './components/views/ArqueoView';
 import { DashboardView } from './components/views/DashboardView';
 import { MovementsView } from './components/views/MovementsView';
 import { ReportsView } from './components/views/ReportsView';
+import { TecnicoDiagnosticsView } from './components/views/TecnicoDiagnosticsView';
+import { TecnicoSandboxView } from './components/views/TecnicoSandboxView';
 import { useAuth } from './context/AuthContext';
 import { supabase } from './lib/supabase';
 import { cashService } from './services/cashService';
@@ -47,7 +49,7 @@ const DEFAULT_FILTERS: MovementFilters = {
 };
 
 export function App() {
-  const { user, permissions, loading: authLoading, signOut } = useAuth();
+  const { user, permissions, isOwner, isTecnico, loading: authLoading, signOut } = useAuth();
   const [activeRoute, setActiveRoute] = useState<AppRoute>('inicio');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -163,14 +165,21 @@ export function App() {
       return;
     }
 
+    // TECNICO nunca consulta tablas financieras reales
+    if (isTecnico) {
+      setActiveRoute('diagnostico');
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     void refreshAll(DEFAULT_FILTERS);
-  }, [user?.id, refreshAll]);
+  }, [user?.id, isTecnico, refreshAll]);
 
-  // Suscripción Supabase Realtime (movimientos y arqueos)
+  // Suscripción Supabase Realtime (solo ADMIN/OPERADOR)
   useEffect(() => {
     const client = supabase;
-    if (!user || !client) return;
+    if (!user || isTecnico || !client) return;
 
     let debounceTimer: number | undefined;
     const scheduleRefresh = () => {
@@ -498,7 +507,13 @@ export function App() {
         />
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {loading || !summary ? (
+          {isTecnico ? (
+            activeRoute === 'sandbox' ? (
+              <TecnicoSandboxView onNotify={pushToast} />
+            ) : (
+              <TecnicoDiagnosticsView currentUser={{ id: user.id, name: user.name }} />
+            )
+          ) : loading || !summary ? (
             <div className="space-y-6 animate-pulse">
               <div className="h-64 rounded-2xl border border-[#E2E8F0] bg-white" />
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -628,8 +643,9 @@ export function App() {
       />
 
       <UsersManagerModal
-        open={usersModalOpen && permissions.canVoidMovements}
+        open={usersModalOpen && permissions.canManageUsers}
         currentUserId={user.id}
+        currentUserIsOwner={isOwner}
         onClose={() => setUsersModalOpen(false)}
         onNotify={pushToast}
       />

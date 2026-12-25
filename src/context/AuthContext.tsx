@@ -9,13 +9,15 @@ import {
 } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
-export type UserRole = 'ADMIN' | 'OPERADOR';
+export type UserRole = 'OPERADOR' | 'ADMIN' | 'TECNICO';
 
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
   role: UserRole;
+  isOwner: boolean;
+  isActive: boolean;
   title: string;
 }
 
@@ -25,11 +27,16 @@ export interface RolePermissions {
   canViewArqueoHistory: boolean;
   canEditCategories: boolean;
   canEditExchangeRate: boolean;
+  canManageUsers: boolean;
+  canManageAdminsAndTechs: boolean;
+  isTecnico: boolean;
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
   role: UserRole | null;
+  isOwner: boolean;
+  isTecnico: boolean;
   permissions: RolePermissions;
   loading: boolean;
   isConfigured: boolean;
@@ -44,16 +51,29 @@ const NO_PERMISSIONS: RolePermissions = {
   canViewArqueoHistory: false,
   canEditCategories: false,
   canEditExchangeRate: false,
+  canManageUsers: false,
+  canManageAdminsAndTechs: false,
+  isTecnico: false,
 };
 
-function getPermissionsForRole(role: UserRole | null): RolePermissions {
-  if (role === 'ADMIN') {
+function getPermissionsForUser(user: AuthUser | null): RolePermissions {
+  if (!user || !user.isActive) return NO_PERMISSIONS;
+  if (user.role === 'ADMIN') {
     return {
       canViewLiveBalance: true,
       canVoidMovements: true,
       canViewArqueoHistory: true,
       canEditCategories: true,
       canEditExchangeRate: true,
+      canManageUsers: true,
+      canManageAdminsAndTechs: user.isOwner,
+      isTecnico: false,
+    };
+  }
+  if (user.role === 'TECNICO') {
+    return {
+      ...NO_PERMISSIONS,
+      isTecnico: true,
     };
   }
   return NO_PERMISSIONS;
@@ -64,27 +84,35 @@ interface ProfileRow {
   nombre: string;
   email: string;
   rol: UserRole;
+  es_propietario?: boolean | null;
+  activo?: boolean | null;
 }
 
 function mapProfileToUser(profile: ProfileRow): AuthUser {
+  const isOwner = Boolean(profile.es_propietario);
+  const isActive = profile.activo !== false;
+
+  const title = isOwner
+    ? 'Administrador Principal'
+    : profile.rol === 'ADMIN'
+    ? 'Administrador de Tesorería'
+    : profile.rol === 'TECNICO'
+    ? 'Soporte Técnico (Aislado)'
+    : 'Operador de Caja';
+
   return {
     id: profile.id,
     name: profile.nombre,
     email: profile.email,
     role: profile.rol,
-    title:
-      profile.rol === 'ADMIN'
-        ? 'Administrador de Tesorería'
-        : 'Operador de Caja',
+    isOwner,
+    isActive,
+    title,
   };
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-/**
- * Contexto real de autenticación conectado a Supabase Auth + tabla `profiles`.
- * Los permisos en UI reflejan `profiles.rol` y se refuerzan en el servidor con RLS.
- */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -95,18 +123,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, nombre, email, rol')
+      .select('id, nombre, email, rol, es_propietario, activo')
       .eq('id', userId)
       .single<ProfileRow>();
 
     if (error || !data) {
       throw new Error(
         error?.message ||
-          'No se encontró el perfil de usuario en Supabase. Verifica que schema.sql se haya ejecutado.'
+          'No se encontró el perfil de usuario en Supabase. Verifica haber ejecutado migration_roles_v2.sql.'
       );
     }
 
-    return mapProfileToUser(data);
+    const mapped = mapProfileToUser(data);
+    if (!mapped.isActive) {
+      await supabase.auth.signOut();
+      throw new Error(
+        'Tu cuenta se encuentra desactivada. Contacta al Administrador Principal.'
+      );
+    }
+
+    return mapped;
   }, []);
 
   useEffect(() => {
@@ -161,7 +197,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         return;
       }
-      // Cargar perfil real fuera del lock interno de auth
       setTimeout(() => {
         if (!mounted) return;
         void loadProfile(session.user.id)
@@ -240,7 +275,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       role: user?.role ?? null,
-      permissions: getPermissionsForRole(user?.role ?? null),
+      isOwner: Boolean(user?.isOwner),
+      isTecnico: user?.role === 'TECNICO',
+      permissions: getPermissionsForUser(user),
       loading,
       isConfigured: isSupabaseConfigured,
       authError,

@@ -8,7 +8,7 @@ export type MovementOrigin = 'MANUAL' | 'AJUSTE_ARQUEO' | 'TRASLADO';
 
 export type CurrencyCode = 'USD' | 'VES';
 
-export type AppRoute = 'inicio' | 'movimientos' | 'arqueo' | 'reportes';
+export type AppRoute = 'inicio' | 'movimientos' | 'arqueo' | 'reportes' | 'diagnostico' | 'sandbox';
 
 export const ARQUEO_CATEGORY_ID = 'cat-ajuste-arqueo';
 
