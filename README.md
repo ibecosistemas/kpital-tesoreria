@@ -6,24 +6,6 @@ Aplicativo web de grado productivo para el control en tiempo real de tesorería 
 
 ---
 
-## Capturas de pantalla
-
-> *Reemplaza los archivos en `./docs/screenshots/` con tus capturas reales.*
-
-| Dashboard en Tiempo Real | Arqueo de Caja Ciego |
-| :---: | :---: |
-| ![Dashboard](./docs/screenshots/dashboard.png) | ![Arqueo Ciego](./docs/screenshots/arqueo-ciego.png) |
-
-| Libro de Movimientos y Comprobantes | Reportes y Flujo de Caja |
-| :---: | :---: |
-| ![Movimientos](./docs/screenshots/movimientos.png) | ![Reportes](./docs/screenshots/reportes.png) |
-
-| Panel Técnico y Modo Sandbox | Modo Oscuro |
-| :---: | :---: |
-| ![Panel Técnico](./docs/screenshots/panel-tecnico.png) | ![Modo Oscuro](./docs/screenshots/modo-oscuro.png) |
-
----
-
 ## Arquitectura y decisiones técnicas clave
 
 ### 1. Inmutabilidad contable y precisión financiera
