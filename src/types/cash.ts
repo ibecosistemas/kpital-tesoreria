@@ -67,7 +67,7 @@ export interface CashMovement {
   receiptPath?: string;
   /** Fecha y hora ISO del movimiento */
   createdAt: string;
-  /** Usuario responsable del registro (preparado para auth en Fase 3) */
+  /** Usuario responsable del registro autenticado */
   createdBy: string;
   /** Campos de auditoría de anulación (obligatorios cuando status === 'ANULADO') */
   voidReason?: string;
@@ -308,9 +308,7 @@ export const PAYMENT_METHODS_ORDER: PaymentMethod[] = [
 ];
 
 /**
- * Contrato desacoplado para capa de persistencia.
- * En Fase 1 se implementa sobre localStorage.
- * En Fase 3 se reemplazará por Supabase/PostgreSQL implementando exactamente esta interfaz.
+ * Contrato desacoplado para capa de persistencia (implementado sobre Supabase/PostgreSQL).
  *
  * IMPORTANTE (Inmutabilidad): Esta interfaz NO expone ningún método de borrado (DELETE).
  */
@@ -330,24 +328,24 @@ export interface ICashService {
   getSettings(): Promise<TreasurySettings>;
   updateExchangeRate(rateVesPerUsd: number, source?: string): Promise<TreasurySettings>;
 
-  // Canjes / Traslados internos (Fase 4)
+  // Canjes / Traslados internos
   createTransfer(input: CreateTransferInput): Promise<TransferResult>;
 
-  // Comprobantes privados en Supabase Storage (Fase 4)
+  // Comprobantes privados en Supabase Storage
   uploadReceipt(blob: Blob, contentType: string, extension: string): Promise<string>;
   getReceiptSignedUrl(path: string): Promise<string>;
 
-  // Alertas WhatsApp solo para arqueos (Fase 4)
+  // Alertas WhatsApp solo para arqueos
   getAlertSettings(): Promise<AlertSettings>;
   updateAlertSettings(whatsappArqueosEnabled: boolean): Promise<AlertSettings>;
   notifyArqueoWhatsApp(record: ArqueoRecord): Promise<void>;
 
-  // Arqueo de Caja Ciego (Fase 2)
+  // Arqueo de Caja Ciego
   getArqueos(): Promise<ArqueoRecord[]>;
   getArqueoById(id: string): Promise<ArqueoRecord | null>;
   createArqueo(input: CreateArqueoInput): Promise<ArqueoRecord>;
 
-  // Reportes de Flujo de Caja (Fase 2)
+  // Reportes de Flujo de Caja
   getCashFlowReport(filters: CashFlowFilters): Promise<CashFlowReport>;
 
   resetSeedData(): Promise<void>;

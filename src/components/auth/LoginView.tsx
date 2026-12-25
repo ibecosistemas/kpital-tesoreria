@@ -52,7 +52,7 @@ export function LoginView() {
                 Conecta tu proyecto de Supabase
               </h1>
               <p className="text-xs text-slate-500">
-                Faltan las variables de entorno para iniciar la Fase 3
+                Faltan las variables de entorno para conectar con Supabase
               </p>
             </div>
           </div>

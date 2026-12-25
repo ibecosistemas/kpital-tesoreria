@@ -317,7 +317,7 @@ function formatSupabaseError(error: { message?: string; code?: string }, fallbac
 }
 
 /**
- * Implementación Supabase / PostgreSQL de ICashService (Fase 3).
+ * Implementación Supabase / PostgreSQL de ICashService.
  *
  * - Todos los montos se almacenan como NUMERIC(14, 2) en PostgreSQL.
  * - La seguridad real se aplica con Row Level Security (RLS).

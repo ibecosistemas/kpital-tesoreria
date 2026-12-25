@@ -2,7 +2,7 @@
   "name": "kpital-tesoreria",
   "private": true,
   "version": "1.0.0",
-  "description": "Sistema de Tesorería de Caja Única — Fase 1 (Estilo Alegra)",
+  "description": "Sistema web de tesorería de caja única multimoneda con arqueo ciego, control de roles y actualizaciones en tiempo real.",
   "type": "module",
   "scripts": {
     "dev": "vite",

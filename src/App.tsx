@@ -377,7 +377,7 @@ export function App() {
     } catch (err) {
       pushToast(
         'Error al actualizar alertas',
-        err instanceof Error ? err.message : 'Verifica que migraste Fase 4.',
+        err instanceof Error ? err.message : 'Verifica la configuración de alertas en Supabase.',
         'error'
       );
     }
@@ -472,7 +472,7 @@ export function App() {
     );
   }
 
-  const companyName = settings?.companyName ?? 'IBECO Comercial, C.A.';
+  const companyName = settings?.companyName ?? 'Mi Empresa, C.A.';
   const currentRate =
     summary?.exchangeRateVesPerUsd ?? settings?.exchangeRateVesPerUsd ?? 54.8;
 

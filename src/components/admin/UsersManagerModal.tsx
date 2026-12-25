@@ -236,7 +236,7 @@ export function UsersManagerModal({
                 <input
                   type="text"
                   required
-                  placeholder="Ej. Ana Lucía Torres"
+                  placeholder="Ej. Nombre Apellido"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#00B19D] focus:outline-none focus:ring-4 focus:ring-[#00B19D]/10"

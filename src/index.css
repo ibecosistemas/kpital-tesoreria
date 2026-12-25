@@ -140,7 +140,7 @@
 }
 
 /* =============================================================================
-   DARK MODE (Estilo Alegra Slate Nocturno) — sin afectar impresión (@media print)
+   DARK MODE (Paleta Slate Nocturno) — sin afectar impresión (@media print)
    ============================================================================= */
 @media screen {
   html.dark {

@@ -130,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error || !data) {
       throw new Error(
         error?.message ||
-          'No se encontró el perfil de usuario en Supabase. Verifica haber ejecutado migration_roles_v2.sql.'
+          'No se encontró el perfil de usuario en Supabase. Verifica haber ejecutado supabase/schema.sql.'
       );
     }
 
