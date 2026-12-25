@@ -477,7 +477,7 @@ export function App() {
     summary?.exchangeRateVesPerUsd ?? settings?.exchangeRateVesPerUsd ?? 54.8;
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFC] text-slate-900">
+    <div className="flex min-h-screen lg:h-screen lg:overflow-hidden bg-[#F8FAFC] text-slate-900">
       <Sidebar
         activeRoute={activeRoute}
         onNavigate={setActiveRoute}
@@ -489,7 +489,7 @@ export function App() {
         cashRegisterName={settings?.cashRegisterName ?? 'Caja Única Principal'}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col lg:h-screen lg:overflow-hidden">
         <Header
           activeRoute={activeRoute}
           exchangeRate={currentRate}
@@ -506,7 +506,8 @@ export function App() {
           isSyncing={isSyncing}
         />
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="flex-1 lg:overflow-y-auto">
+          <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
           {isTecnico ? (
             activeRoute === 'sandbox' ? (
               <TecnicoSandboxView onNotify={pushToast} />
@@ -585,6 +586,7 @@ export function App() {
               )}
             </>
           )}
+          </div>
         </main>
       </div>
 
