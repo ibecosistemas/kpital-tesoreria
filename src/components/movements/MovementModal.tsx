@@ -3,7 +3,10 @@ import {
   ArrowUpRight,
   Banknote,
   Building2,
+  Camera,
   Coins,
+  FileText,
+  Image as ImageIcon,
   Loader2,
   Paperclip,
   Plus,
@@ -61,10 +64,18 @@ export function MovementModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const [attachment, setAttachment] = useState<PreparedAttachment | null>(null);
   const [attachmentName, setAttachmentName] = useState<string | null>(null);
   const [preparingFile, setPreparingFile] = useState(false);
+
+  const resetFileInputs = () => {
+    if (cameraInputRef.current) cameraInputRef.current.value = '';
+    if (galleryInputRef.current) galleryInputRef.current.value = '';
+    if (pdfInputRef.current) pdfInputRef.current.value = '';
+  };
 
   const activeCategories = useMemo(
     () => categories.filter((c) => c.isActive),
@@ -83,7 +94,7 @@ export function MovementModal({
     setAttachment(null);
     setAttachmentName(null);
     setError(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    resetFileInputs();
     const suggested = activeCategories.find((c) => c.suggestedType === initialType);
     setCategoryId(suggested?.id ?? activeCategories[0]?.id ?? '');
   }, [open, initialType]);
@@ -131,7 +142,7 @@ export function MovementModal({
       setAttachment(null);
       setAttachmentName(null);
       setError(err instanceof Error ? err.message : 'No se pudo procesar el archivo.');
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      resetFileInputs();
     } finally {
       setPreparingFile(false);
     }
@@ -414,18 +425,36 @@ export function MovementModal({
             />
           </div>
 
-          {/* Receipt attachment (Image compressed automatically / PDF) */}
+          {/* Receipt attachment: Cámara, Galería nativa (Photo Picker) o PDF */}
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
               Comprobante <span className="font-normal text-slate-400">(opcional · imagen o PDF)</span>
             </label>
+
+            {/* Inputs separados para que móvil abra Fotos/Cámara nativos en lugar del explorador de archivos */}
             <input
-              ref={fileInputRef}
+              ref={cameraInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
+              accept="image/*"
+              capture="environment"
               onChange={(e) => void handleFileChange(e)}
               className="hidden"
             />
+            <input
+              ref={galleryInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => void handleFileChange(e)}
+              className="hidden"
+            />
+            <input
+              ref={pdfInputRef}
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => void handleFileChange(e)}
+              className="hidden"
+            />
+
             {attachment && attachmentName ? (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-[#99E0D7] bg-[#E6F7F5]/60 px-3.5 py-2.5 text-xs">
                 <div className="min-w-0 flex items-center gap-2">
@@ -444,7 +473,7 @@ export function MovementModal({
                   onClick={() => {
                     setAttachment(null);
                     setAttachmentName(null);
-                    if (fileInputRef.current) fileInputRef.current.value = '';
+                    resetFileInputs();
                   }}
                   className="rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-rose-600"
                   aria-label="Quitar comprobante"
@@ -452,25 +481,40 @@ export function MovementModal({
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
+            ) : preparingFile ? (
+              <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#99E0D7] bg-[#E6F7F5]/40 px-4 py-3 text-xs font-semibold text-[#008575]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#00B19D]" />
+                Comprimiendo imagen...
+              </div>
             ) : (
-              <button
-                type="button"
-                disabled={preparingFile}
-                onClick={() => fileInputRef.current?.click()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/40 hover:text-[#008575] disabled:opacity-60"
-              >
-                {preparingFile ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin text-[#00B19D]" />
-                    Comprimiendo imagen...
-                  </>
-                ) : (
-                  <>
-                    <Paperclip className="h-4 w-4" />
-                    Adjuntar foto de factura, captura Zelle o PDF
-                  </>
-                )}
-              </button>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/50 hover:text-[#008575]"
+                >
+                  <Camera className="h-4 w-4 text-[#00B19D]" />
+                  Cámara
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/50 hover:text-[#008575]"
+                >
+                  <ImageIcon className="h-4 w-4 text-[#00B19D]" />
+                  Fotos
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => pdfInputRef.current?.click()}
+                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#00B19D] hover:bg-[#E6F7F5]/50 hover:text-[#008575]"
+                >
+                  <FileText className="h-4 w-4 text-rose-500" />
+                  PDF
+                </button>
+              </div>
             )}
           </div>
 
